@@ -1,0 +1,211 @@
+C51 COMPILER V9.57.0.0   MAIN                                                              05/08/2026 15:52:32 PAGE 1   
+
+
+C51 COMPILER V9.57.0.0, COMPILATION OF MODULE MAIN
+OBJECT MODULE PLACED IN main.OBJ
+COMPILER INVOKED BY: D:\Keil_v5\C51\BIN\C51.EXE main.c OPTIMIZE(8,SPEED) BROWSE DEBUG OBJECTEXTEND TABS(2)
+
+line level    source
+
+   1          #include "main.h"
+   2          #include "HX711.h"
+   3          #include "Buzzer.h"
+   4          #include "LCD1602.h"
+   5          
+   6          unsigned long HX711_Buffer = 0;
+   7          unsigned long Weight_Maopi = 0;
+   8          unsigned long KEEP_Weight = 0;
+   9          long Threshold = 2000; //阈值
+  10          int Error = 0;
+  11          long Weight_Shiwu = 0;
+  12          unsigned char BuzzerR = 0;
+  13          
+  14          unsigned char flag = 0;
+  15          bit switch_Error = 0;
+  16          bit switch_Threshold = 0;
+  17          bit Flag_ERROR = 0;
+  18          sbit speak= P1^7;
+  19          
+  20          //校准参数
+  21          //因为不同的传感器特性曲线不是很一致，因此，每一个传感器需要矫正这里这个参数才能使测量值很准确。
+  22          //当发现测试出来的重量偏大时，增加该数值。
+  23          //如果测试出来的重量偏小时，减小改数值。
+  24          //该值可以为小数
+  25          #define GapValue 400
+  26          
+  27          void Delay_ms(unsigned int xms)
+  28          {
+  29   1        int k;
+  30   1        for(k=0;k<xms;k++)
+  31   1        {
+  32   2          unsigned char data i, j;
+  33   2          _nop_();
+  34   2          i = 2;
+  35   2          j = 199;
+  36   2          do
+  37   2          {
+  38   3            while (--j);
+  39   3          } while (--i);
+  40   2        }
+  41   1      }
+  42          
+  43          //****************************************************
+  44          //获取毛皮重量
+  45          //****************************************************
+  46          void Get_Maopi()
+  47          {
+  48   1        Weight_Maopi = HX711_Read();  
+  49   1      } 
+  50          
+  51          //****************************************************
+  52          //称重
+  53          //****************************************************
+  54          void Get_Weight()
+  55          {
+C51 COMPILER V9.57.0.0   MAIN                                                              05/08/2026 15:52:32 PAGE 2   
+
+  56   1        Weight_Shiwu = HX711_Read();
+  57   1        Weight_Shiwu = Weight_Shiwu - Weight_Maopi;   //获取净重
+  58   1        if(Weight_Shiwu >= 0)     
+  59   1        { 
+  60   2          Weight_Shiwu = (unsigned int)((float)Weight_Shiwu/GapValue) + Error + KEEP_Weight;  //计算实物的实际重量
+  61   2                                          
+  62   2                                          
+  63   2          if(Weight_Shiwu > Threshold)    //超重报警
+  64   2          {
+  65   3            Flag_ERROR = 1; 
+  66   3          }
+  67   2          else
+  68   2          {
+  69   3            Flag_ERROR = 0;
+  70   3          }
+  71   2        }
+  72   1        else
+  73   1        {
+  74   2          Weight_Shiwu = 0;
+  75   2        }
+  76   1        
+  77   1      }
+  78          
+  79          //扫描按键
+  80          void Scan_Key()
+  81          {
+  82   1        if(KEY1 == 0)//去皮
+  83   1        {
+  84   2          Delay_ms(5);
+  85   2          if(KEY1 == 0)
+  86   2          {
+  87   3            while(KEY1 == 0);
+  88   3            if(switch_Error == 1 && switch_Threshold == 0) Error++;
+  89   3            if(switch_Threshold == 1 && switch_Error == 0) 
+  90   3            {
+  91   4              Threshold += 100;
+  92   4              if(Threshold >= 5000)Threshold = 5000;
+  93   4            }
+  94   3            if(switch_Error == 0)
+  95   3            {
+  96   4              Get_Maopi();      
+  97   4              Error = 0;
+  98   4              KEEP_Weight = 0;
+  99   4            }
+ 100   3            
+ 101   3          } 
+ 102   2        }
+ 103   1        if(KEY2 == 0)//累计
+ 104   1        {
+ 105   2          Delay_ms(5);
+ 106   2          if(KEY2 == 0)
+ 107   2          {
+ 108   3            while(KEY2 == 0);
+ 109   3            if(switch_Error == 1 && switch_Threshold == 0) Error--;
+ 110   3            if(switch_Threshold == 1 && switch_Error == 0) 
+ 111   3            {
+ 112   4              Threshold -= 100;
+ 113   4              if(Threshold <= 100)Threshold = 100;
+ 114   4            }
+ 115   3            if(switch_Error == 0) KEEP_Weight = Weight_Shiwu;
+ 116   3          } 
+ 117   2        }
+C51 COMPILER V9.57.0.0   MAIN                                                              05/08/2026 15:52:32 PAGE 3   
+
+ 118   1        if(KEY3 == 0)//调整++
+ 119   1        {
+ 120   2          Delay_ms(5);
+ 121   2          if(KEY3 == 0)
+ 122   2          {
+ 123   3            while(KEY3 == 0);
+ 124   3            switch_Error = !switch_Error;
+ 125   3          } 
+ 126   2        }
+ 127   1        if(KEY4 == 0)//调整--
+ 128   1        {
+ 129   2          Delay_ms(5);
+ 130   2          if(KEY4 == 0)
+ 131   2          {
+ 132   3            while(KEY4 == 0);
+ 133   3            switch_Threshold = !switch_Threshold;
+ 134   3          } 
+ 135   2        }
+ 136   1      }
+ 137          
+ 138          
+ 139          //****************************************************
+ 140          //主函数
+ 141          //****************************************************
+ 142          void main()
+ 143          {
+ 144   1        P1=0xf0;  
+ 145   1        /*这里为什么要给P1.0 1.1 1.2 1.3置0,因为这个开发板的液晶驱动和数码管驱动共用了,
+ 146   1        NPN三极管是高电平导通的,因为单片机的IO口默认开机都是1,为了给数码管断开,
+ 147   1        所以需要给数码管驱动手动置0. */
+ 148   1        LCD_Init();
+ 149   1        LCD_ShowString(1,1,"Welcome to use");
+ 150   1        Delay_ms(1000);    //延时,等待传感器稳定
+ 151   1        Get_Maopi();        //称毛皮重量
+ 152   1        LCD_ShowString(1,1,"Threshold:");
+ 153   1        LCD_ShowString(2,1,"W:");
+ 154   1        while(1)
+ 155   1        {
+ 156   2          Get_Weight();     //称重
+ 157   2          Scan_Key();
+ 158   2          //显示当前重量
+ 159   2          if( Flag_ERROR == 1)//超重报警
+ 160   2          {
+ 161   3            LCD_ShowString(2,11,"!Error");
+ 162   3            LED = !LED;
+ 163   3            Buzzer_Time(500);
+ 164   3            speak=0;
+ 165   3          }   
+ 166   2          else
+ 167   2          {     
+ 168   3            speak=1;
+ 169   3            LCD_ShowString(2,9,"K3:");
+ 170   3            LCD_ShowNum(2,12,switch_Error,1);
+ 171   3            LCD_ShowString(2,13,"K4:");
+ 172   3            LCD_ShowNum(2,16,switch_Threshold,1);
+ 173   3            LCD_ShowNum(1,11,Threshold,4);
+ 174   3          }
+ 175   2          LCD_ShowNum(2,3,Weight_Shiwu,4);
+ 176   2          LCD_ShowString(2,7,"g");
+ 177   2        }
+ 178   1      }
+ 179          
+C51 COMPILER V9.57.0.0   MAIN                                                              05/08/2026 15:52:32 PAGE 4   
+
+ 180          
+ 181          
+ 182          
+
+
+MODULE INFORMATION:   STATIC OVERLAYABLE
+   CODE SIZE        =    604    ----
+   CONSTANT SIZE    =     46    ----
+   XDATA SIZE       =   ----    ----
+   PDATA SIZE       =   ----    ----
+   DATA SIZE        =     24       2
+   IDATA SIZE       =   ----    ----
+   BIT SIZE         =      3    ----
+END OF MODULE INFORMATION.
+
+
+C51 COMPILATION COMPLETE.  0 WARNING(S),  0 ERROR(S)
